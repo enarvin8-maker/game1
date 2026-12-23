@@ -11,7 +11,7 @@
 <link rel="icon" href="data:,">
 <style>
 html,body{margin:0;height:100%;background:#1c1838;color:#f6f1e2;font-family:system-ui,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
-#canvas{display:none;position:fixed;inset:0;margin:0;outline:none;touch-action:none}
+#canvas{display:none;position:fixed;margin:0;outline:none;touch-action:none;image-rendering:pixelated}
 #gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
 form{width:min(420px,100%);text-align:center}
 h1{font-size:28px;margin:0 0 8px}
@@ -27,7 +27,7 @@ button:disabled{opacity:.55}
 </style>
 </head>
 <body>
-<canvas id="canvas" tabindex="0"></canvas>
+<canvas id="canvas" width="320" height="180" tabindex="0"></canvas>
 <div id="gate"><form id="f" autocomplete="off">
 <h1>우리 반 게임</h1>
 <p>선생님이 알려 준 비밀번호를 넣으세요.</p>
@@ -90,16 +90,40 @@ async function start(pw) {
   const realFetch = window.fetch.bind(window);
   window.fetch = (u, o) => String(u && u.url || u).includes('engine.wasm')
     ? Promise.resolve(new Response(wasm, { headers: { 'Content-Type': 'application/wasm' } })) : realFetch(u, o);
-  const engine = new Engine({ canvas: $('canvas'), canvasResizePolicy: 2, executable: 'engine', focusCanvas: true, experimentalVK: false, unloadAfterInit: false,
+  const engine = new Engine({ canvas: $('canvas'), canvasResizePolicy: 0, executable: 'engine', focusCanvas: true, experimentalVK: false, unloadAfterInit: false,
     args: ['--main-pack', 'game.pck'], fileSizes: { 'engine.wasm': wasm.byteLength }, onPrintError: (...a) => console.error(...a) });
   await engine.init('engine');
   await engine.preloadFile(pack, 'game.pck');
-  $('canvas').style.display = 'block';
+  light($('canvas')); fit(); $('canvas').style.display = 'block';
   await engine.start({});
   $('gate').remove(); playing = true; turn(); $('canvas').focus();
 }
 function turn() { $('turn').classList.toggle('on', playing && matchMedia('(orientation: portrait) and (pointer: coarse)').matches); }
-addEventListener('resize', turn);
+// 게임은 원래 크기(320x180)로만 그리고, 화면에 맞는 정수배 확대는 브라우저가 함 (태블릿 부담 줄이기)
+function fit() {
+  const d = window.devicePixelRatio || 1, w = Math.round(innerWidth * d), h = Math.round(innerHeight * d);
+  const k = Math.max(1, Math.floor(Math.min(w / 320, h / 180))), s = $('canvas').style;
+  s.width = 320 * k / d + 'px'; s.height = 180 * k / d + 'px';
+  s.left = Math.floor((w - 320 * k) / 2) / d + 'px'; s.top = Math.floor((h - 180 * k) / 2) / d + 'px';
+}
+// 엔진이 매 장면 그래픽 장치에 묻고 기다리던 두 값을 여기서 기억해 바로 답함
+function light(canvas) {
+  const get = canvas.getContext;
+  canvas.getContext = function (...a) {
+    const gl = get.apply(this, a);
+    if (!gl || gl.lightOn || !/webgl/.test(a[0])) return gl;
+    gl.lightOn = true;
+    const { enable, disable, bindFramebuffer, deleteFramebuffer, getParameter } = gl;
+    let cut = false, fbo = null;
+    gl.enable = c => { if (c === 3089) cut = true; enable.call(gl, c); };
+    gl.disable = c => { if (c === 3089) cut = false; disable.call(gl, c); };
+    gl.bindFramebuffer = (t, f) => { if (t !== 36008) fbo = f; bindFramebuffer.call(gl, t, f); };
+    gl.deleteFramebuffer = f => { if (f && f === fbo) fbo = null; deleteFramebuffer.call(gl, f); };
+    gl.getParameter = c => c === 3089 ? cut : c === 36006 ? fbo : getParameter.call(gl, c);
+    return gl;
+  };
+}
+addEventListener('resize', () => { fit(); turn(); });
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('beforeunload', e => { if (playing) { e.preventDefault(); e.returnValue = ''; } });
 
