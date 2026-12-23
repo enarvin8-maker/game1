@@ -30,7 +30,7 @@ button:disabled{opacity:.55}
 <canvas id="canvas" width="320" height="180" tabindex="0"></canvas>
 <div id="gate"><form id="f" autocomplete="off">
 <h1>우리 반 게임</h1>
-<p>선생님이 알려 준 비밀번호를 넣으세요.</p>
+<p id="guide">선생님이 알려 준 비밀번호를 넣으세요.</p>
 <input id="pw" type="text" inputmode="numeric" autocomplete="off" aria-label="비밀번호">
 <button id="go" type="submit">시작하기</button>
 <div id="msg" role="status" aria-live="polite"></div>
@@ -78,7 +78,7 @@ async function start(pw) {
   if (typeof DecompressionStream === 'undefined') throw new Error('브라우저가 오래됐어요. 크롬을 업데이트해 주세요.');
   say('비밀번호를 확인하고 있어요…');
   const key = await makeKey(pw);
-  try { await open_(key, INFO.checkIv, b64(INFO.check)); } catch (e) { throw new Error('비밀번호가 달라요. 다시 확인해 주세요.'); }
+  try { await open_(key, INFO.checkIv, b64(INFO.check)); } catch (e) { askPw(true); throw new Error('비밀번호가 달라요. 다시 확인해 주세요.'); }
   try { sessionStorage.setItem('pw', pw); } catch (e) {}
   $('pw').blur(); got = 0; $('bar').style.visibility = 'visible';
   say('게임을 받고 있어요. 이 창을 닫지 마세요.');
@@ -141,7 +141,19 @@ $('f').addEventListener('submit', async e => {
     $('go').disabled = false;
   }
 });
+// QR 로 열었을 때: 주소의 # 뒤에 든 비밀번호를 채우고 주소에서는 바로 지움 (# 뒤는 서버로 가지 않음)
+const plain = $('guide').textContent;
+function askPw(on) { $('pw').style.display = on ? '' : 'none'; $('guide').textContent = on ? plain : '아래 단추를 눌러 시작하세요!'; }
+function fromQr() {
+  const m = /^#k=([0-9-]+)$/.exec(location.hash);
+  if (!m) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (playing) return;
+  $('pw').value = m[1]; askPw(false);
+}
 try { $('pw').value = sessionStorage.getItem('pw') || ''; } catch (e) {}
+if ($('pw').value) askPw(false);
+fromQr(); addEventListener('hashchange', fromQr);
 </script>
 </body>
 </html>
